@@ -80,17 +80,16 @@ class UpdateTests(unittest.TestCase):
             return self.manager.start(hashlib.sha256(NEW).hexdigest())
 
     def test_check_uses_own_repository_even_when_version_is_unchanged(self):
-        for source in ('https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main',
-                       'https://gitverse.ru/api/repos/kzolotarev95/luci-app-owrt-remote/raw/branch/main'):
-            self.manager.source = source
-            with mock.patch.object(hub.urllib.request, 'urlopen', return_value=self.response()) as fetch:
-                self.manager._check()
-            calls = [call.args[0].full_url for call in fetch.call_args_list]
-            self.assertIn(source + '/vps/owrt-remote-hub.py', calls)
-            data = self.manager.snapshot()
-            self.assertTrue(data['available'])
-            self.assertEqual(data['remote_version'], hub.HUB_LOADED_VERSION)
-            self.assertEqual(data['remote_revision'], hashlib.sha256(NEW).hexdigest())
+        source = self.manager.source
+        self.assertEqual(hub.RAW_REPO_BASE, 'https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main')
+        with mock.patch.object(hub.urllib.request, 'urlopen', return_value=self.response()) as fetch:
+            self.manager._check()
+        calls = [call.args[0].full_url for call in fetch.call_args_list]
+        self.assertIn(source + '/vps/owrt-remote-hub.py', calls)
+        data = self.manager.snapshot()
+        self.assertTrue(data['available'])
+        self.assertEqual(data['remote_version'], hub.HUB_LOADED_VERSION)
+        self.assertEqual(data['remote_revision'], hashlib.sha256(NEW).hexdigest())
         self.assertEqual(self.target.read_bytes(), SOURCE)
 
     def test_author_notes_are_shown_for_each_candidate_build(self):

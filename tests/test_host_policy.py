@@ -208,6 +208,24 @@ class HostPolicyTests(unittest.TestCase):
         self.assertEqual(url, "https://hub.example")
         self.assertEqual(bundle["vps_host"], host)
 
+    def test_configured_vps_host_overrides_saved_router_host_in_generated_config(self):
+        row = self.row(host="docker.lan")
+        row["vps_host"] = "docker.lan"
+        with mock.patch.dict(os.environ, {"OWRT_REMOTE_VPS_HOST": "hub.nazv.ru"}):
+            bundle, hub_url, host = hub.router_current_hub_bundle(
+                row, "https://hub.nazv.ru"
+            )
+            config = hub.make_openwrt_config(
+                row,
+                hub_url,
+                vps_host_override=host,
+                public_url_override=bundle["public_url"],
+            )
+        self.assertEqual(host, "hub.nazv.ru")
+        self.assertIn("uci set owrtremote.main.vps_host='hub.nazv.ru'", config)
+        self.assertIn("uci set owrtremote.main.vps_host_mode='manual'", config)
+        self.assertNotIn('if [ "$owrt_saved_mode" = auto ]', config)
+
     def test_mode_reads_row_and_api_status_and_handles_invalid_json(self):
         for status in ("not-json", "[]", "null"):
             self.assertEqual(hub.router_reported_connection({"status_json": status, "vps_host": "193.233.82.38"}), ("auto", "193.233.82.38"))

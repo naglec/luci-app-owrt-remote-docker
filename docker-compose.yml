@@ -13,6 +13,7 @@ services:
       OWRT_REMOTE_ADMIN_USER: ${HUB_LOGIN:?Set HUB_LOGIN in .env}
       OWRT_REMOTE_ADMIN_PASSWORD: ${HUB_PASSWORD:?Set HUB_PASSWORD in .env}
       OWRT_REMOTE_PUBLIC_URL: https://${HUB_DOMAIN}
+      OWRT_REMOTE_VPS_HOST: ${OWRT_REMOTE_VPS_HOST:-${HUB_DOMAIN}}
       OWRT_REMOTE_VLESS_PORT: "8443"
       OWRT_REMOTE_STATE_DIR: /var/lib/owrt-remote
       OWRT_REMOTE_XRAY_CONFIG: /var/lib/owrt-remote/owrt-remote.json

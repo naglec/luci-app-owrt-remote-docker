@@ -162,6 +162,11 @@ cp .env.example .env
 docker network create traefik   # только если сеть ещё не создана
 ```
 
+При необходимости задай `OWRT_REMOTE_VPS_HOST` в `.env`, чтобы явно указать
+IP/домен для `vps_host` в генерируемых конфигурациях роутеров. Если переменная
+пустая, используется `HUB_DOMAIN`. Это позволяет переопределить сохранённый в
+Hub внутренний адрес вроде `docker.lan` на внешний адрес VPS.
+
 Собери и отправь образ в registry скриптом из каталога проекта (по умолчанию —
 тег `latest`):
 
@@ -845,7 +850,7 @@ curl -fsSL "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/
 <summary align="center"><b> Удалить агент с OpenWrt полностью</b></summary>
 
 ```sh
-wget -O - "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main/uninstall.sh?v=$(date +%s)" | PURGE=1 sh
+wget -O - "https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main/uninstall.sh?v=$(date +%s)" | PURGE=1 sh
 ```
 
 <div align="center">
@@ -865,12 +870,21 @@ rpcd ACL<br>
 
 <br><br>
 
+Команда удаляет временный Xray в `/tmp/owrt-xray` и постоянный кэш Remote.
+Она не удаляет системный `/usr/bin/xray` или пакет `xray-core`: Xray может
+использоваться другими службами. Общие зависимости OpenWrt тоже сохраняются.
+Если агент установлен как IPK/APK, сначала удали пакет через `opkg remove
+luci-app-owrt-remote` или `apk del luci-app-owrt-remote`, затем запусти команду
+выше с `PURGE=1`, чтобы удалить оставшуюся конфигурацию и кэш.
+
+<br><br>
+
 Удалить только файлы панели, но оставить конфиг:
 
 </div>
 
 ```sh
-wget -O - "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main/uninstall.sh?v=$(date +%s)" | sh
+wget -O - "https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main/uninstall.sh?v=$(date +%s)" | sh
 ```
 
 </details>

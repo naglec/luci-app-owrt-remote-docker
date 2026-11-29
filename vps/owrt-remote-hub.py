@@ -83,7 +83,7 @@ except Exception:
 APP_NAME = "OWRT Hub"
 # Increment with PKG_RELEASE for a new revision of the same panel version.
 HUB_PACKAGE_RELEASE = 4
-RAW_REPO_BASE = os.environ.get("RAW_REPO_BASE", "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main").rstrip("/")
+RAW_REPO_BASE = os.environ.get("RAW_REPO_BASE", "https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main").rstrip("/")
 # Russian, user-facing notes for this build. Keep this text focused on what
 # changed and what was fixed; it is shown before any technical metadata.
 HUB_UPDATE_NOTES = (
@@ -1469,6 +1469,11 @@ def validate_router_vps_host(value):
     if any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-") for label in host.split(".")):
         raise ValueError("Некорректный домен VPS host")
     return host.lower()
+
+
+def configured_vps_host():
+    value = str(os.environ.get("OWRT_REMOTE_VPS_HOST", "")).strip()
+    return validate_router_vps_host(value) if value else ""
 
 
 def router_hub_origins(router, app_public_url="", request_origin=""):
@@ -4070,7 +4075,8 @@ def router_current_hub_bundle(router, app_public_url="", request_origin="", fall
     hub_url = hub_url or router_fallback_hub_url(row, fallback_host, 8088)
     reported_mode, reported_host = router_reported_connection(row)
     config_vps_host = (
-        (reported_host if reported_mode == "manual" else "")
+        configured_vps_host()
+        or (reported_host if reported_mode == "manual" else "")
         or str(row.get("vps_host") or "").strip()
         or vps_host_name(public_url or hub_url)
         or vps_host_name(app_origin or request_origin)
@@ -5051,7 +5057,8 @@ def build_openwrt_config_payload(row, hub_url, vps_host_override="", public_url_
     ssh_host = row_str_value(row, "ssh_host", "127.0.0.1")
     admin_host = row_str_value(row, "admin_host", "127.0.0.1")
     effective_public_url = str(public_url_override or row_str_value(row, "public_url", "")).strip()
-    effective_vps_host = str(vps_host_override or row_str_value(row, "vps_host", "")).strip()
+    env_vps_host = configured_vps_host()
+    effective_vps_host = env_vps_host or str(vps_host_override or row_str_value(row, "vps_host", "")).strip()
     if not effective_vps_host:
         effective_vps_host = vps_host_name(effective_public_url) or vps_host_name(hub_url) or "127.0.0.1"
     payload = {
@@ -5060,7 +5067,8 @@ def build_openwrt_config_payload(row, hub_url, vps_host_override="", public_url_
         "role": row_str_value(row, "role", "node"),
         "hub_url": str(hub_url or ""),
         "vps_host": effective_vps_host,
-        "vps_host_mode": router_reported_connection(row, legacy_mode="manual")[0],
+        "vps_host_mode": "manual" if env_vps_host else router_reported_connection(row, legacy_mode="manual")[0],
+        "vps_host_env_override": bool(env_vps_host),
         "vps_port": row_int_value(row, "vless_port", DEFAULT_VLESS_PORT),
         "vless_uuid": row_str_value(row, "vless_uuid"),
         "vless_encryption": row_str_value(row, "vless_encryption", "none"),
@@ -5082,6 +5090,20 @@ def build_openwrt_config_payload(row, hub_url, vps_host_override="", public_url_
 
 
 def build_openwrt_config_lines(payload, mode="manual"):
+    if payload.get("vps_host_env_override"):
+        vps_host_lines = [
+            f"uci set owrtremote.main.vps_host='{sh_quote(payload['vps_host'])}'",
+            "uci set owrtremote.main.vps_host_mode='manual'",
+        ]
+    else:
+        vps_host_lines = [
+            "if [ \"$owrt_saved_mode\" = auto ] || [ -z \"$owrt_saved_host\" ]; then",
+            f"  uci set owrtremote.main.vps_host='{sh_quote(payload['vps_host'])}'",
+            f"  uci set owrtremote.main.vps_host_mode='{sh_quote(payload.get('vps_host_mode', 'manual'))}'",
+            "else",
+            "  uci set owrtremote.main.vps_host_mode='manual'",
+            "fi",
+        ]
     lines = [
         "owrt_saved_host=\"$(uci -q get owrtremote.main.vps_host 2>/dev/null || true)\"",
         "owrt_saved_mode=\"$(uci -q get owrtremote.main.vps_host_mode 2>/dev/null || echo manual)\"",
@@ -5095,12 +5117,7 @@ def build_openwrt_config_lines(payload, mode="manual"):
         "uci set owrtremote.main.heartbeat_interval='30'",
         "uci set owrtremote.main.xray_bin='/usr/bin/xray'",
         "uci set owrtremote.main.xray_config='/etc/xray/owrt-remote-client.json'",
-        "if [ \"$owrt_saved_mode\" = auto ] || [ -z \"$owrt_saved_host\" ]; then",
-        f"  uci set owrtremote.main.vps_host='{sh_quote(payload['vps_host'])}'",
-        f"  uci set owrtremote.main.vps_host_mode='{sh_quote(payload.get('vps_host_mode', 'manual'))}'",
-        "else",
-        "  uci set owrtremote.main.vps_host_mode='manual'",
-        "fi",
+        *vps_host_lines,
         f"uci set owrtremote.main.vps_port='{payload['vps_port']}'",
         f"uci set owrtremote.main.vless_uuid='{sh_quote(payload['vless_uuid'])}'",
         f"uci set owrtremote.main.vless_encryption='{sh_quote(payload['vless_encryption'])}'",
@@ -23115,6 +23132,10 @@ html[data-hub-design="default"] .hubDashboard::before{inset:0;background:linear-
 .hubDashboard #hubShellDialog[data-view="vps-xray"] .hubXrayActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-content:center;gap:8px;margin:14px 0}
 .hubDashboard #hubShellDialog[data-view="vps-xray"] .hubXrayActions .btn{width:100%;min-height:40px;white-space:normal;text-align:center}
 .hubDashboard #hubShellDialog[data-view="vps-xray"] #hubXrayResult{margin-bottom:0}
+.hubDashboard #hubShellDialog[data-view="router-config"] .hubShellDialogCard{width:min(960px,100%)}
+.hubDashboard #hubShellDialog[data-view="router-config"] #hubRouterConfigText{display:block;width:100%;height:min(68dvh,720px);min-height:220px;box-sizing:border-box;resize:vertical;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}
+.hubRouterConfigActions{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.hubRouterConfigActions [role="status"]{margin:0}
 /* Sidebar actions own these panels; their old header triggers stay out of the
    visual layout while the existing forms and handlers remain available. */
 .hubDashboard .hubSidebarPanels,.hubDashboard #hubShellDesignHost,.hubDashboard #hubShellAccountHost,.hubDashboard #hubShellAccountHost .headerActions{display:contents!important}
@@ -23360,6 +23381,7 @@ function initHubSidebar() {
   const dialog = document.getElementById('hubShellDialog');
   const closeDialog = document.getElementById('hubShellDialogClose');
   let dialogTrigger = null;
+  let dialogGeneration = 0;
   document.body.append(dialog);
   // Fixed panels live outside the workspace so it can be inert while the
   // access dialog is open, without disabling the dialog's own form fields.
@@ -23417,6 +23439,7 @@ function initHubSidebar() {
   document.getElementById('hubSidebarClose').addEventListener('click', () => setOpen(false, true));
   backdrop.addEventListener('click', () => setOpen(false, true));
   const closeModal = (restore = true) => {
+    dialogGeneration += 1;
     dialog.hidden = true;
     document.body.classList.remove('hubShellDialogOpen');
     if (restore && dialogTrigger?.isConnected) dialogTrigger.focus({preventScroll:true});
@@ -23424,6 +23447,7 @@ function initHubSidebar() {
   closeDialog.addEventListener('click', () => closeModal());
   dialog.addEventListener('click', event => { if (event.target === dialog) closeModal(); });
   const openModal = (title, content, trigger, view = '') => {
+    dialogGeneration += 1;
     dialogTrigger = mobileLayoutMq.matches ? menu : trigger;
     dialog.dataset.view = view;
     document.getElementById('hubShellDialogTitle').textContent = title;
@@ -23432,6 +23456,32 @@ function initHubSidebar() {
     document.body.classList.add('hubShellDialogOpen');
     closeDialog.focus({preventScroll:true});
   };
+  cards.addEventListener('click', async event => {
+    const button = event.target.closest('[data-router-config]');
+    if (!button) return;
+    event.preventDefault();
+    const routerId = String(button.dataset.routerConfig || '');
+    if (!routerId) return;
+    const router = (window.ROUTERS || []).find(item => String(item.id) === routerId);
+    const name = router && router.name ? router.name : routerId;
+    openModal('OpenWrt config · ' + name, '<p id="hubRouterConfigStatus" role="status">Загружаю конфигурацию…</p>', button, 'router-config');
+    const generation = dialogGeneration;
+    try {
+      const response = await fetch('/router/' + encodeURIComponent(routerId) + '/config', {
+        credentials: 'same-origin',
+        headers: {Accept: 'text/plain'}
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const config = await response.text();
+      if (generation !== dialogGeneration) return;
+      const content = document.getElementById('hubShellDialogContent');
+      content.innerHTML = '<div class="hubRouterConfigActions"><button class="btn" type="button" data-router-config-copy>Скопировать команды</button><span id="hubRouterConfigCopyStatus" role="status"></span></div><textarea id="hubRouterConfigText" readonly spellcheck="false" aria-label="Команды конфигурации роутера"></textarea>';
+      content.querySelector('#hubRouterConfigText').value = config;
+    } catch (error) {
+      if (generation !== dialogGeneration) return;
+      document.getElementById('hubRouterConfigStatus').textContent = 'Не удалось загрузить конфигурацию: ' + (error.message || 'нет связи с Hub');
+    }
+  });
   const trapFocus = (event, root) => {
     const closedGroups = Array.from(root.querySelectorAll('details:not([open])'));
     const controls = Array.from(root.querySelectorAll('summary,a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')).filter(node => !node.closest('[hidden]') && node.getClientRects().length && !closedGroups.some(group => group.contains(node) && !group.querySelector(':scope > summary')?.contains(node)));
@@ -23489,6 +23539,21 @@ function initHubSidebar() {
     }
   });
   dialog.addEventListener('click', async event => {
+    const copyConfig = event.target.closest('[data-router-config-copy]');
+    if (copyConfig) {
+      const textarea = dialog.querySelector('#hubRouterConfigText');
+      const status = dialog.querySelector('#hubRouterConfigCopyStatus');
+      if (!textarea || !status) return;
+      try {
+        await navigator.clipboard.writeText(textarea.value);
+        status.textContent = 'Скопировано';
+      } catch (_) {
+        textarea.focus();
+        textarea.select();
+        status.textContent = 'Текст выделен — скопируйте его вручную';
+      }
+      return;
+    }
     const button = event.target.closest('[data-hub-xray]');
     if (!button || button.disabled || !authIsOwner()) return;
     const buttons = dialog.querySelectorAll('[data-hub-xray]');
@@ -25935,7 +26000,7 @@ function render(list) {{
         ${{sshButton}}
         ${{wolButton}}
         ${{permissions.manage ? `<a class="btn" href="/router/${{encodeURIComponent(r.id)}}/xray-control" target="_blank" rel="noopener noreferrer">Настройки Xray</a>` : ''}}
-        ${{permissions.config ? `<a class="btn" href="${{escapeAttr(r.config_url)}}">OpenWrt config</a>` : '<span class="btn disabled">OpenWrt config</span>'}}
+        ${{permissions.config ? `<button class="btn" type="button" data-router-config="${{escapeAttr(r.id)}}">OpenWrt config</button>` : '<span class="btn disabled">OpenWrt config</span>'}}
         ${{renderVpsHostSettings(r)}}
         ${{permissions.delete ? `<button class="btn deleteRouterButton" data-delete="${{escapeAttr(r.id)}}">Удалить</button>` : '<span class="btn disabled deleteRouterButton">Удалить</span>'}}
       </div>
@@ -26189,7 +26254,7 @@ render = function(list) {{
         ${{wolButton}}
         ${{notesButton}}
         ${{permissions.manage ? `<a class="btn" href="/router/${{encodeURIComponent(r.id)}}/xray-control" target="_blank" rel="noopener noreferrer">Настройки Xray</a>` : ''}}
-        ${{permissions.config ? `<a class="btn" href="${{escapeAttr(r.config_url)}}">OpenWrt config</a>` : '<span class="btn disabled">OpenWrt config</span>'}}
+        ${{permissions.config ? `<button class="btn" type="button" data-router-config="${{escapeAttr(r.id)}}">OpenWrt config</button>` : '<span class="btn disabled">OpenWrt config</span>'}}
         ${{renderVpsHostSettings(r)}}
         ${{permissions.delete ? `<button class="btn deleteRouterButton" data-delete="${{escapeAttr(r.id)}}">Удалить</button>` : '<span class="btn disabled deleteRouterButton">Удалить</span>'}}
       </div>

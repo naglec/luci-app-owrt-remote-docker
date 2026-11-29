@@ -25,24 +25,44 @@ fi
 
 rmf usr/sbin/owrt-remote
 rmf usr/lib/owrt-remote/wan.sh
+rmf usr/lib/owrt-remote/control.sh
 rmf usr/lib/owrt-remote/tachyon.sh
 rmf usr/lib/owrt-remote/logs.sh
+rmf usr/lib/owrt-remote/retire-logs.sh
+rmf usr/lib/owrt-remote/panel-update.sh
+rmf usr/lib/owrt-remote/panel-download.sh
 rmf etc/init.d/owrt-remote-logs
-rm -rf "$(target_path tmp/owrt-remote-logs)"
-rm -rf "$(target_path tmp/owrt-remote-tachyon)"
+rmf etc/hotplug.d/iface/99-owrt-remote
+rmf usr/share/owrt-remote/panel-version
+rm -rf \
+	"$(target_path tmp/owrt-remote-control)" \
+	"$(target_path tmp/owrt-remote-logs)" \
+	"$(target_path tmp/owrt-remote-panel-update)" \
+	"$(target_path tmp/owrt-remote-tachyon)" \
+	"$(target_path tmp/owrt-remote-wan)" \
+	"$(target_path tmp/owrt-remote-wan-restart)" \
+	"$(target_path tmp/owrt-remote-xray-recovery)" \
+	"$(target_path tmp/owrt-xray)"
+rm -f \
+	"$(target_path tmp/owrt-remote-heartbeat-last)" \
+	"$(target_path tmp/owrt-remote-heartbeat.fail)" \
+	"$(target_path tmp/owrt-remote-heartbeat.restart)" \
+	"$(target_path tmp/owrt-remote-xray-recovery.last)"
 rmdir "$(target_path usr/lib/owrt-remote)" 2>/dev/null || true
+rmdir "$(target_path usr/share/owrt-remote)" 2>/dev/null || true
 rmf etc/init.d/owrt-remote
 rmf www/cgi-bin/owrt-remote
 rmf usr/lib/lua/luci/controller/owrt_remote.lua
 rmf usr/share/luci/menu.d/luci-app-owrt-remote.json
 rmf usr/share/rpcd/acl.d/luci-app-owrt-remote.json
 rmf www/luci-static/resources/view/owrt_remote.js
+rmf www/luci-static/resources/owrt_remote_effects.js
+rmf www/luci-static/resources/owrt_remote_update.js
 
 if [ "$PURGE" = "1" ]; then
 	rmf etc/config/owrtremote
-	rmf etc/owrt-remote/web.key
-	rm -f "$(target_path etc/xray/owrt-remote-client.json)" 2>/dev/null || true
-	rmdir "$(target_path etc/owrt-remote)" 2>/dev/null || true
+	rm -rf "$(target_path etc/owrt-remote)"
+	rmf etc/xray/owrt-remote-client.json
 fi
 
 rm -rf "$(target_path tmp/luci-indexcache)" "$(target_path tmp/luci-modulecache)" "$(target_path tmp/luci-indexcache.)"* "$(target_path tmp/luci-modulecache.)"* 2>/dev/null || true

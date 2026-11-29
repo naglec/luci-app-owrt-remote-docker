@@ -154,6 +154,23 @@ const settled = page => page.waitForFunction(() => cardDetailsAnimations.size ==
         };
         const closeDialog=async()=>{if(await dialog.isVisible())await page.locator('#hubShellDialogClose').click();};
 
+        if(owner&&!scenario.mobile){
+          const detailsToggle=notedCard.locator('.cardDetailsToggle');
+          const detailsInitiallyOpen=await detailsToggle.getAttribute('aria-expanded')==='true';
+          if(!detailsInitiallyOpen)await detailsToggle.click();
+          const actionsToggle=notedCard.locator('[data-actions-toggle]');
+          const actionsInitiallyOpen=await actionsToggle.getAttribute('aria-expanded')==='true';
+          if(!actionsInitiallyOpen)await actionsToggle.click();
+          await notedCard.locator('[data-router-config]').click();
+          await page.waitForFunction(()=>document.querySelector('#hubRouterConfigText')?.value.includes('Fixture target /router/node-1/config'));
+          assert(await dialog.isVisible(),'router config opens in the Hub dialog');
+          assert.equal(await page.url(),'http://hub.test/','opening config does not navigate away');
+          assert.equal(await context.pages().length,1,'opening config does not create a tab');
+          await closeDialog();
+          if(!actionsInitiallyOpen)await actionsToggle.click();
+          if(!detailsInitiallyOpen)await detailsToggle.click();
+        }
+
         assert.equal(await menu.isVisible(),!!scenario.mobile,scenario.name+' menu breakpoint');
         assert.equal(await page.locator('#hubAddRouter').evaluate(el=>!el.hidden),canAdd,'add permission follows can_add_router');
         assert.equal(await page.locator('#hubSidebar .hubNavSection[open]').count(),0,'all three sections start collapsed');
