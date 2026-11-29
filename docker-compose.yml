@@ -1,0 +1,48 @@
+services:
+  owrt-hub:
+    image: ${REGISTRY:-docker.lan:5000}/${IMAGE_NAME:-owrt-remote-hub}:${IMAGE_TAG:-latest}
+    platform: ${PLATFORM:-linux/amd64}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HUB_DOMAIN: ${HUB_DOMAIN:?Set HUB_DOMAIN in .env}
+      OWRT_REMOTE_ADMIN_USER: ${HUB_LOGIN:?Set HUB_LOGIN in .env}
+      OWRT_REMOTE_ADMIN_PASSWORD: ${HUB_PASSWORD:?Set HUB_PASSWORD in .env}
+      OWRT_REMOTE_PUBLIC_URL: https://${HUB_DOMAIN}
+      OWRT_REMOTE_VLESS_PORT: "8443"
+      OWRT_REMOTE_STATE_DIR: /var/lib/owrt-remote
+      OWRT_REMOTE_XRAY_CONFIG: /var/lib/owrt-remote/owrt-remote.json
+      OWRT_REMOTE_XRAY_BIN: /usr/local/bin/xray
+      OWRT_REMOTE_XRAY_RESTART_COMMAND: /usr/local/bin/owrt-xray-control restart
+    volumes:
+      - owrt-hub-data:/var/lib/owrt-remote
+    ports:
+      - "8443:8443/tcp"
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.owrt-hub.rule: Host(`${HUB_DOMAIN}`)
+      traefik.http.routers.owrt-hub.entrypoints: websecure
+      traefik.http.routers.owrt-hub.tls: "true"
+      traefik.http.routers.owrt-hub.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      traefik.http.services.owrt-hub.loadbalancer.server.port: "8088"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/health >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  owrt-hub-data:
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

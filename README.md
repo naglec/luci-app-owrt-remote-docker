@@ -149,10 +149,89 @@ hub.example.com
 
 Или просто нажать <b>Enter</b>, чтобы взять найденный IP сервера.
 
+<h3> Docker: Hub за Traefik</h3>
+
+Для установки без VPS-инсталлятора доступны Docker Compose и Traefik. Панель
+публикуется через HTTPS Traefik, а порт Xray `8443/tcp` остаётся доступен
+роутерам напрямую. У Traefik должна быть общая внешняя Docker-сеть (по умолчанию
+`traefik`) и настроенный certificate resolver.
+
+```sh
+cp .env.example .env
+# Укажи в .env домен, логин и уникальный пароль
+docker network create traefik   # только если сеть ещё не создана
+```
+
+Собери и отправь образ в registry скриптом из каталога проекта (по умолчанию —
+тег `latest`):
+
+```sh
+./scripts/build-and-push-hub.sh
+```
+
+На сервере, где работает Traefik, запусти опубликованный образ:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Скрипт использует `REGISTRY_USER`/`REGISTRY_PASS` из окружения, запросит пароль
+в интерактивном режиме или воспользуется уже сохранёнными Docker credentials.
+Задай `REGISTRY_PASS` через окружение, не записывая пароль в репозиторий.
+
+DNS домена должен указывать на сервер, где запущен Traefik. Открой входящие
+`80/tcp` и `443/tcp` для Traefik и `8443/tcp` для Xray. Порт панели `8088` наружу
+не публикуется. Состояние Hub хранится в volume `owrt-hub-data`.
+
+При переносе существующей установки создай архив на VPS и скопируй его на Docker-хост:
+
+```sh
+sudo /opt/owrt-remote/owrt-remote-hub.py backup --out /tmp/owrt-hub-backup.tar.gz
+```
+
+После копирования архива в каталог проекта восстанови его в постоянный volume:
+
+```sh
+docker compose down
+docker compose run --rm --no-deps \
+  -v "$PWD/owrt-hub-backup.tar.gz:/tmp/hub-backup.tar.gz:ro" \
+  --entrypoint python owrt-hub \
+  /opt/owrt-remote/owrt-remote-hub.py restore \
+  --file /tmp/hub-backup.tar.gz --vps-host hub.example.com \
+  --public-url https://hub.example.com
+docker compose up -d
+```
+
+Замени `hub.example.com` на домен из `.env`. `docker compose down` не удаляет volume;
+не добавляй флаг `-v`, если не хочешь удалить данные.
+
+Для обновления приложения собери и отправь новый образ скриптом, затем на сервере
+выполни `docker compose pull && docker compose up -d`. Compose использует только
+готовый образ из registry и не собирает его локально.
+Встроенные VPS-операции, зависящие от systemd или управления хостом, в контейнере
+не управляют Docker-хостом; SSH/VPS terminal работает только внутри контейнера.
+
+Если Hub завершается с `sqlite3.OperationalError: unable to open database file`,
+проверь владельца постоянного volume. Контейнер запускается с UID `10001`, а
+volume, созданный предыдущей версией образа, может принадлежать `root`. Исправь
+владельца данных и перезапусти Hub:
+
+```sh
+docker compose run --rm --no-deps --user 0:0 --cap-add CHOWN \
+  --entrypoint sh owrt-hub \
+  -c 'chown -R 10001:10001 /var/lib/owrt-remote'
+docker compose up -d
+```
+
+Команда меняет только владельца файлов, данные volume не удаляются. Предупреждение
+Python `SyntaxWarning: invalid escape sequence '\s'` само по себе не приводит к
+ошибке открытия базы данных.
+
 <h3> OpenWrt: поставить Remote Hub на роутер</h3>
 
 ```sh
-wget -O - "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main/install.sh?v=$(date +%s)" | sh
+wget -O - "https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main/install.sh?v=$(date +%s)" | sh
 ```
 
 Проверка на роутере:

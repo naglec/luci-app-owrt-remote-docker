@@ -89,7 +89,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Fix -Router root@192.16
 на роутере из копии проекта. Публичная однострочная команда не меняется:
 
 ```sh
-wget -O - "https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main/install.sh?v=$(date +%s)" | sh
+wget -O - "https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main/install.sh?v=$(date +%s)" | sh
 ```
 
 Диагностический режим установки включается переменной

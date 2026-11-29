@@ -1,0 +1,14 @@
+.git
+.github
+android
+assets
+docs
+files
+package
+scripts
+tests
+vps/*
+!vps/owrt-remote-hub.py
+!vps/mobile_api.py
+!vps/static/
+!vps/static/**

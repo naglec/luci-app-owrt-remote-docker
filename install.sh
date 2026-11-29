@@ -4,7 +4,7 @@ set -eu
 
 export PATH="/bin:/sbin:/usr/bin:/usr/sbin:${PATH:-}"
 
-RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/kzolotarev95/luci-app-owrt-remote/main}"
+RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/naglec/luci-app-owrt-remote-docker/main}"
 ROOT="${ROOT:-/}"
 SCRIPT_DIR="$(CDPATH= cd "$(dirname "$0")" 2>/dev/null && pwd)"
 INSTALL_DIAGNOSTIC="${OWRT_REMOTE_INSTALL_DIAGNOSTIC:-0}"

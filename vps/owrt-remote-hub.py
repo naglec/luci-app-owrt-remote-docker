@@ -4966,8 +4966,25 @@ def reload_vps_xray(db_path=DB_PATH):
         os.chmod(out, 0o600)
     except OSError:
         pass
+    _restart_xray_service(service)
+    return {"config": str(out), "service": service, "routers": len(rows)}
+
+
+def _restart_xray_service(service):
+    restart_command = os.environ.get("OWRT_REMOTE_XRAY_RESTART_COMMAND", "").strip()
+    if restart_command:
+        try:
+            command = shlex.split(restart_command)
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid OWRT_REMOTE_XRAY_RESTART_COMMAND: {exc}") from exc
+        if not command:
+            raise RuntimeError("OWRT_REMOTE_XRAY_RESTART_COMMAND is empty")
+        description = restart_command
+    else:
+        command = ["systemctl", "restart", service]
+        description = f"systemctl restart {service}"
     result = subprocess.run(
-        ["systemctl", "restart", service],
+        command,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -4976,23 +4993,12 @@ def reload_vps_xray(db_path=DB_PATH):
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
-        raise RuntimeError(f"systemctl restart {service} failed: {detail}")
-    return {"config": str(out), "service": service, "routers": len(rows)}
+        raise RuntimeError(f"{description} failed: {detail}")
 
 
 def restart_vps_xray():
     service = os.environ.get("OWRT_REMOTE_XRAY_SERVICE", "owrt-remote-xray")
-    result = subprocess.run(
-        ["systemctl", "restart", service],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=20,
-        check=False,
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip()
-        raise RuntimeError(f"systemctl restart {service} failed: {detail}")
+    _restart_xray_service(service)
     return {"service": service}
 
 
@@ -24346,7 +24352,7 @@ function normalizeRouterNotes(value) {{
 }}
 
 function routerNotesPreview(value) {{
-  return normalizeRouterNotes(value).trim().replace(/\s+/g, ' ').slice(0, 220);
+  return normalizeRouterNotes(value).trim().replace(/\\s+/g, ' ').slice(0, 220);
 }}
 
 function syncRouterNotesState(list) {{
