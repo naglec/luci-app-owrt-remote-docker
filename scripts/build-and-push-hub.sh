@@ -7,7 +7,7 @@ IMAGE_NAME="${IMAGE_NAME:-owrt-remote-hub}"
 TAG="${1:-latest}"
 PLATFORM="${PLATFORM:-linux/amd64}"
 REGISTRY_USER="${REGISTRY_USER:-mac}"
-REGISTRY_PASS="${REGISTRY_PASS:-z5kAzaP1okZEwG}"
+REGISTRY_PASS="${REGISTRY_PASS:-}"
 
 if [[ -t 0 ]]; then
   echo "Образ: ${REGISTRY}/${IMAGE_NAME}:${TAG}"
